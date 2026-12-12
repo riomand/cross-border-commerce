@@ -1,0 +1,61 @@
+from datetime import datetime, timezone
+from playwright.sync_api import sync_playwright, expect
+
+with sync_playwright() as p:
+    browser=p.chromium.launch(executable_path="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",headless=True)
+    page=browser.new_page(viewport={"width":1280,"height":900})
+    errors=[]
+    page.on("pageerror",lambda error: errors.append(str(error)))
+    today=datetime.now(timezone.utc).date().isoformat()
+    def fixture(route):
+        response=route.fetch()
+        data=response.json()
+        row=next(x for x in data["rows"] if x["id"]=="MLC2029838734")
+        row.update(id="MLC12345678",url="https://articulo.mercadolibre.cl/MLC-12345678-fixture")
+        route.fulfill(response=response,json=data)
+    page.route("**/api/preview",fixture)
+    page.goto("http://127.0.0.1:8766/")
+    expect(page.locator("#checked")).to_have_text("30")
+    assert page.locator(".mast button").count()==0
+    sizes=page.locator(".flow .rail-text,#setup .rail-text").evaluate_all("(a)=>a.map(x=>getComputedStyle(x).fontSize)")
+    assert sizes==["14px"]*4,sizes
+    page.locator("#left-toggle").click()
+    expect(page.locator('#left-toggle')).to_have_attribute("aria-expanded","false")
+    expect(page.locator(".flow .rail-text").first).to_be_hidden()
+    page.locator("#setup").click()
+    page.locator("#partner-entry").click()
+    d=page.locator("#compare-dialog")
+    expect(d).to_be_visible()
+    expect(page.locator("#partner-summary")).to_contain_text("尚未导入")
+    d.locator("#partner-name").fill("合成测试数据")
+    good=f"item_id,sold_30d,as_of,price_clp\nMLC12345678,20,{today},11200\nMLC2029838734,77,{today},10900"
+    d.locator("#partner-file").set_input_files({"name":"fixture.csv","mimeType":"text/csv","buffer":good.encode()})
+    expect(d.locator("#partner-csv")).to_have_value(good)
+    d.locator("#partner-save").click()
+    expect(d.locator("#partner-summary")).to_contain_text("同商品 ID 命中 1 条")
+    expect(d.locator("tbody tr").first).to_contain_text("20 件（估算）")
+    expect(d.locator("tbody tr").last).to_contain_text("未命中")
+    assert d.locator("tbody tr").count()==2
+    d.locator("#partner-csv").fill(good+"\nMLM123456,10,"+today+",15000")
+    d.locator("#partner-save").click()
+    expect(d.locator("#partner-status")).to_contain_text("原数据未更改")
+    expect(d.locator("tbody tr")).to_have_count(2)
+    page.reload()
+    expect(page.locator("#left-toggle")).to_have_attribute("aria-expanded","false")
+    expect(page.locator("#checked")).to_have_text("30")
+    page.locator("#compare-open").click()
+    expect(d.locator("tbody tr")).to_have_count(2)
+    page.set_viewport_size({"width":390,"height":844})
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    d.get_by_role("button",name="关闭对比").click()
+    page.locator("#left-toggle").click()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.set_viewport_size({"width":1280,"height":900})
+    page.screenshot(path="/tmp/meli-apple-workbench.png")
+    page.locator("#compare-open").click()
+    d.locator("summary").click()
+    d.locator("#partner-clear").click()
+    expect(d.locator("#partner-summary")).to_contain_text("尚未导入")
+    assert not errors, errors
+    browser.close()
+print("Smoke-glass navigation and isolated comparison fixture passed.")

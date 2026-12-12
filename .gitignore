@@ -1,0 +1,18 @@
+# Local credentials and state
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.sqlite*
+*.db
+*credentials*.json
+*secrets*.json
+*.log
+__pycache__/
+*.py[cod]
+.venv/
+.DS_Store
+.playwright/
+playwright-report/
+test-results/

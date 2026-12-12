@@ -1,0 +1,31 @@
+from playwright.sync_api import sync_playwright,expect
+with sync_playwright() as p:
+ b=p.chromium.launch(executable_path="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",headless=True)
+ page=b.new_page(viewport={"width":1440,"height":960});page.set_default_timeout(3500)
+ errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+ page.goto("http://127.0.0.1:8766/")
+ expect(page.locator("#checked")).to_have_text("30")
+ expect(page.locator("#cards .product")).to_have_count(10)
+ page.wait_for_timeout(280)
+ page.screenshot(path='/tmp/decision63.png')
+ page.locator('[data-lens="sold"]').click()
+ expect(page.locator('#query-count')).to_contain_text('18 / 30')
+ page.locator('#page-next').click();expect(page.locator("#cards .product")).to_have_count(8)
+ page.locator('[data-lens="supply"]').click()
+ expect(page.locator("#cards .product")).to_have_count(2)
+ page.locator('#find-listing').fill('MLC2029838734')
+ expect(page.locator("#cards .product")).to_have_count(1)
+ page.get_by_role('button',name='去核价').first.click()
+ expect(page.locator("#cards details[open]")).to_have_count(1)
+ page.locator('#find-listing').fill('zzzz-not-present')
+ expect(page.locator("#cards")).to_contain_text('没有符合')
+ page.locator('#clear-query').click()
+ expect(page.locator("#cards .product")).to_have_count(10)
+ page.locator('[data-step="discover"]').click()
+ for width in [1280,1111,1024,900,861,860,741,740,390,350]:
+    page.set_viewport_size({"width":width,"height":900})
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"),width
+    if width in [390,1280,900]:page.screenshot(path='/tmp/decision63-'+str(width)+'.png')
+ assert not errors, errors
+ b.close()
+print('Decision results filters, no-match recovery, original ranks, pagination and responsive layout OK.')
